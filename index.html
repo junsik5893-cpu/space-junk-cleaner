@@ -1,0 +1,1698 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>우주 쓰레기 청소부 (Space Junk Cleaner)</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Orbitron (숫자/영문) & Noto Sans KR (한글) -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+    <style>
+        /* 기본 스타일 및 폰트 설정 */
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #050814;
+            color: #f8fafc;
+            overflow: hidden; /* 스크롤 방지 */
+            touch-action: none; /* 모바일 기본 터치 제스처 방지 */
+            user-select: none;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        /* 네온 글로우 효과 */
+        .neon-text-blue {
+            text-shadow: 0 0 10px rgba(56, 189, 248, 0.8), 0 0 20px rgba(56, 189, 248, 0.5);
+        }
+        .neon-text-amber {
+            text-shadow: 0 0 10px rgba(251, 191, 36, 0.8), 0 0 20px rgba(251, 191, 36, 0.5);
+        }
+        .neon-box {
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.2), inset 0 0 15px rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+        }
+        /* 버튼 애니메이션 */
+        .btn-game {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 15px rgba(14, 165, 233, 0.4);
+        }
+        .btn-game:hover {
+            transform: translateY(-2px) scale(1.03);
+            box-shadow: 0 6px 25px rgba(14, 165, 233, 0.7);
+        }
+        .btn-game:active {
+            transform: translateY(1px) scale(0.98);
+        }
+        /* 만화 컷 등장 애니메이션 */
+        @keyframes comicPop {
+            0% {
+                opacity: 0;
+                transform: translateY(14px) scale(0.95);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        .comic-panel-show {
+            animation: comicPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        /* 게임 캔버스 */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex items-center justify-center relative bg-slate-950">
+
+    <!-- 게임 컨테이너 (반응형 최대 너비 제한으로 PC에서도 아케이드 비율 유지) -->
+    <div id="game-container" class="relative w-full h-full max-w-2xl bg-[#070b19] shadow-2xl overflow-hidden sm:border-x sm:border-slate-800">
+        
+        <!-- 메인 게임 캔버스 -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 상단 HUD (게임 진행 중 표시) -->
+        <div id="hud" class="hidden absolute top-0 left-0 w-full p-4 flex justify-between items-start pointer-events-none z-10">
+            <!-- 좌측: 점수 및 콤보 -->
+            <div class="flex flex-col gap-1 bg-slate-900/70 backdrop-blur-md px-3.5 py-2 rounded-xl border border-slate-700/60">
+                <div class="flex items-baseline gap-2">
+                    <span class="text-xs text-sky-400 font-bold">SCORE</span>
+                    <span id="scoreDisplay" class="font-orbitron text-xl sm:text-2xl font-extrabold text-white">0</span>
+                    <span id="goalScoreLabel" class="text-[11px] font-orbitron text-slate-400">/ 1,500</span>
+                </div>
+                <div class="flex items-center gap-2 text-xs text-slate-400">
+                    <span>BEST: <strong id="highScoreDisplay" class="font-orbitron text-slate-200">0</strong></span>
+                    <span id="comboBadge" class="hidden px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-orbitron font-bold border border-amber-500/40">0 COMBO</span>
+                </div>
+            </div>
+
+            <!-- 중앙: 레벨, 생존 시간 & 자석 게이지 -->
+            <div class="flex flex-col items-center gap-1.5">
+                <div class="flex items-center gap-2 bg-slate-900/70 backdrop-blur-md px-3 py-1 rounded-full border border-indigo-500/40 text-xs font-bold text-indigo-300">
+                    <span>LV.<span id="levelDisplay" class="font-orbitron text-sm text-white ml-0.5">1</span></span>
+                    <span class="text-slate-600">|</span>
+                    <span id="timeDisplay" class="font-orbitron text-sm text-sky-300">00:00</span>
+                </div>
+                <!-- 자석 아이템 활성화 타이머 바 -->
+                <div id="magnetTimerBox" class="hidden flex flex-col items-center bg-amber-950/80 px-3 py-1 rounded-lg border border-amber-400/50">
+                    <span class="text-[10px] font-bold text-amber-300 mb-0.5">🧲 자석 가동 중!</span>
+                    <div class="w-20 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="magnetBar" class="h-full bg-amber-400 w-full transition-all duration-75"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 우측: 생명력(하트) & 일시정지 버튼 -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <div id="livesDisplay" class="flex items-center gap-1 bg-slate-900/70 backdrop-blur-md px-3 py-2 rounded-xl border border-slate-700/60 text-base sm:text-lg">
+                    ❤️❤️❤️
+                </div>
+                <button id="pauseBtn" aria-label="일시정지" class="bg-slate-900/80 hover:bg-slate-800 text-slate-200 p-2.5 rounded-xl border border-slate-700 transition active:scale-95">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- 레벨업 경고 알림 배너 -->
+        <div id="levelUpBanner" class="hidden absolute top-20 left-1/2 -translate-x-1/2 z-10 pointer-events-none w-max max-w-[90%]">
+            <div class="bg-rose-950/90 border border-rose-500/80 text-rose-200 px-4 py-1.5 rounded-full shadow-lg shadow-rose-500/30 flex items-center gap-2 animate-bounce">
+                <span class="text-sm">⚠️</span>
+                <span id="levelUpText" class="font-orbitron text-xs sm:text-sm font-extrabold tracking-wide text-white">WARNING! LEVEL UP!</span>
+            </div>
+        </div>
+
+        <!-- 하단 모바일/터치 컨트롤 가이드 및 부스터 버튼 (터치 기기 및 마우스 보조용) -->
+        <div id="mobileControls" class="hidden absolute bottom-4 left-0 w-full px-4 flex justify-between items-center pointer-events-none z-10 sm:opacity-75">
+            <div class="text-xs text-slate-400/80 bg-slate-900/50 px-3 py-1.5 rounded-full backdrop-blur-sm">
+                화면 터치/드래그 또는 ← → 이동
+            </div>
+            <button id="boosterBtn" class="pointer-events-auto bg-gradient-to-r from-cyan-500 to-blue-600 active:from-cyan-400 active:to-blue-500 text-white font-bold text-xs px-4 py-2.5 rounded-full shadow-lg shadow-cyan-500/30 border border-cyan-300/40 flex items-center gap-1.5">
+                <span>⚡ 부스터 (Space)</span>
+            </button>
+        </div>
+
+        <!-- 1. 시작 화면 오버레이 -->
+        <div id="startScreen" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20">
+            <div class="inline-block px-3 py-1 mb-3 rounded-full bg-sky-500/10 border border-sky-400/30 text-sky-300 text-xs font-bold tracking-wider">
+                🌍 지구 궤도 환경 보호 프로젝트
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-black text-white mb-2 tracking-tight neon-text-blue">
+                우주 쓰레기 청소부
+            </h1>
+            <p class="font-orbitron text-sm sm:text-base text-sky-400 font-semibold mb-6 tracking-widest">
+                SPACE JUNK CLEANER
+            </p>
+
+            <!-- 게임 설명 및 아이템 완벽 구별 가이드 카드 -->
+            <div class="w-full max-w-md bg-slate-900/90 rounded-2xl p-4 sm:p-5 mb-5 neon-box text-left space-y-3">
+                <p class="text-xs sm:text-sm text-slate-300 leading-relaxed border-b border-slate-800 pb-2.5">
+                    인공위성 파편과 우주 쓰레기를 수거하고 위험한 소행성을 피하세요!
+                </p>
+                
+                <!-- 아이템 및 운석 완벽 가이드 -->
+                <div class="grid grid-cols-1 gap-2 text-xs sm:text-sm">
+                    <div class="flex items-center gap-3 bg-emerald-950/40 border border-emerald-500/30 p-2.5 rounded-xl">
+                        <span class="text-2xl">🛰️🥫🔩⚙️</span>
+                        <div>
+                            <span class="font-bold text-emerald-400">✨ 내가 먹어야 할 우주 쓰레기 (+10점)</span>
+                            <p class="text-slate-300 text-xs">초록빛 광채가 빛나는 위성 파편, 부품, 캔! (연속 수거 시 콤보)</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 bg-amber-950/40 border border-amber-500/30 p-2.5 rounded-xl">
+                        <span class="text-2xl">🔋</span>
+                        <div>
+                            <span class="font-bold text-amber-400">⚡ 황금 위성 배터리 (희귀 아이템)</span>
+                            <p class="text-slate-300 text-xs">황금빛으로 빛나며 5초 동안 주변 쓰레기를 자동 흡수합니다.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 bg-rose-950/40 border border-rose-500/30 p-2.5 rounded-xl">
+                        <span class="text-2xl">☄️🔵🪨</span>
+                        <div>
+                            <span class="font-bold text-rose-400">❌ 피해야 할 위험한 운석 / 소행성</span>
+                            <p class="text-slate-300 text-xs">불타는 붉은 운석, 푸른 반사석, 거친 돌덩이! 충돌 시 하트 감소</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 조작법 요약 -->
+                <div class="pt-2 border-t border-slate-800 flex flex-wrap justify-between gap-2 text-xs text-slate-300">
+                    <span>🎮 이동: <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600">←</kbd> <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600">→</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600">A</kbd> <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600">D</kbd></span>
+                    <span>⚡ 가속: <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-600">Space</kbd></span>
+                </div>
+            </div>
+
+            <!-- 난이도 선택 영역 (2단 탭 전환 방식) -->
+            <div class="w-full max-w-md mb-2">
+                <p id="diffGuideText" class="text-xs font-bold text-slate-400 mb-2.5 tracking-wider">난이도를 선택해 임무를 시작하세요</p>
+                <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+                    <!-- 초보 카드 -->
+                    <button id="diffEasyBtn" data-diff="EASY" class="btn-game bg-gradient-to-b from-emerald-500 to-teal-700 text-white font-extrabold py-3 px-2 rounded-2xl border border-emerald-300/40 flex flex-col items-center justify-center min-h-[92px] gap-1 cursor-pointer">
+                        <span class="diff-icon text-xl">🐣</span>
+                        <span class="diff-title text-sm sm:text-base leading-tight">초보</span>
+                        <span class="diff-sub text-[10px] text-emerald-100/80 font-normal">하트 4개 · 느림</span>
+                    </button>
+                    <!-- 중수 카드 -->
+                    <button id="diffNormalBtn" data-diff="NORMAL" class="btn-game bg-gradient-to-b from-sky-500 to-indigo-700 text-white font-extrabold py-3 px-2 rounded-2xl border border-sky-300/40 flex flex-col items-center justify-center min-h-[92px] gap-1 cursor-pointer">
+                        <span class="diff-icon text-xl">🚀</span>
+                        <span class="diff-title text-sm sm:text-base leading-tight">중수</span>
+                        <span class="diff-sub text-[10px] text-sky-100/80 font-normal">하트 3개 · 표준</span>
+                    </button>
+                    <!-- 고수 카드 -->
+                    <button id="diffHardBtn" data-diff="HARD" class="btn-game bg-gradient-to-b from-rose-500 to-red-800 text-white font-extrabold py-3 px-2 rounded-2xl border border-rose-300/40 flex flex-col items-center justify-center min-h-[92px] gap-1 cursor-pointer">
+                        <span class="diff-icon text-xl">🔥</span>
+                        <span class="diff-title text-sm sm:text-base leading-tight">고수</span>
+                        <span class="diff-sub text-[10px] text-rose-100/80 font-normal">하트 2개 · 지옥</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 1-2. 오프닝 스토리 만화 오버레이 (4컷 웹툰 스타일) -->
+        <div id="storyScreen" class="hidden absolute inset-0 bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-between p-4 sm:p-6 z-20">
+            <!-- 상단 헤더 & 건너뛰기 -->
+            <div class="w-full max-w-lg flex justify-between items-center pt-1">
+                <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-xs tracking-wider">PROLOGUE</span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-300">지구 궤도 긴급 상황</span>
+                </div>
+                <button id="skipStoryBtn" class="text-xs sm:text-sm text-slate-400 hover:text-white bg-slate-900 hover:bg-slate-800 px-3 py-1.5 rounded-full border border-slate-700 transition cursor-pointer">
+                    스토리 건너뛰기 ⏭
+                </button>
+            </div>
+
+            <!-- 2x2 4컷 만화 그리드 영역 -->
+            <div id="comicGrid" class="w-full max-w-lg flex-1 my-3 grid grid-cols-2 grid-rows-2 gap-2.5 sm:gap-3.5 min-h-0">
+                <!-- 컷 1 -->
+                <div id="comicPanel0" class="hidden relative bg-slate-900 border-2 border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 shadow-lg">
+                    <div class="flex justify-between items-start z-10">
+                        <span class="bg-slate-950 text-white font-orbitron text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded border border-slate-600">#1</span>
+                        <span class="bg-white text-slate-950 font-bold text-[11px] sm:text-xs px-2 py-1 rounded-xl rounded-tl-none shadow">
+                            지구 궤도가 포화 상태야!
+                        </span>
+                    </div>
+                    <!-- 만화 일러스트 (SVG + 이모지 연출) -->
+                    <div class="my-auto flex flex-col items-center justify-center relative">
+                        <div class="text-4xl sm:text-5xl relative">
+                            🌍
+                            <span class="absolute -top-2 -left-4 text-base sm:text-lg animate-pulse">🛰️</span>
+                            <span class="absolute -top-1 -right-4 text-base sm:text-lg">🥫</span>
+                            <span class="absolute -bottom-2 -left-3 text-base sm:text-lg">🔩</span>
+                            <span class="absolute -bottom-1 -right-3 text-base sm:text-lg animate-bounce">🪫</span>
+                        </div>
+                    </div>
+                    <p class="bg-slate-950/90 text-slate-200 text-[11px] sm:text-xs leading-snug p-2 rounded-lg border border-slate-700/80 text-left">
+                        수십 년간 버려진 인공위성 파편들이 지구를 가득 뒤덮었습니다.
+                    </p>
+                </div>
+
+                <!-- 컷 2 -->
+                <div id="comicPanel1" class="hidden relative bg-gradient-to-b from-rose-950/60 to-slate-900 border-2 border-rose-400 rounded-xl overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 shadow-lg">
+                    <div class="flex justify-between items-start z-10">
+                        <span class="bg-rose-600 text-white font-orbitron text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded">#2</span>
+                        <span class="bg-rose-100 text-rose-950 font-extrabold text-[11px] sm:text-xs px-2 py-1 rounded-xl rounded-tr-none shadow">
+                            콰광!! 통신 위성이 위험해!
+                        </span>
+                    </div>
+                    <div class="my-auto flex items-center justify-center gap-1 text-3xl sm:text-5xl">
+                        <span>📡</span>
+                        <span class="text-2xl sm:text-3xl animate-ping">💥</span>
+                        <span>☄️</span>
+                    </div>
+                    <p class="bg-slate-950/90 text-rose-200 text-[11px] sm:text-xs leading-snug p-2 rounded-lg border border-rose-500/40 text-left">
+                        시속 28,000km로 날아다니는 파편과 유성이 위성과 충돌하기 시작했습니다!
+                    </p>
+                </div>
+
+                <!-- 컷 3 -->
+                <div id="comicPanel2" class="hidden relative bg-gradient-to-b from-sky-950/70 to-slate-900 border-2 border-sky-400 rounded-xl overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 shadow-lg">
+                    <div class="flex justify-between items-start z-10">
+                        <span class="bg-sky-500 text-slate-950 font-orbitron text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded">#3</span>
+                        <span class="bg-white text-slate-950 font-bold text-[11px] sm:text-xs px-2 py-1 rounded-xl rounded-bl-none shadow">
+                            특수 청소선 '클리너호' 출동!
+                        </span>
+                    </div>
+                    <div class="my-auto flex items-center justify-center gap-2">
+                        <span class="text-3xl sm:text-4xl">👩‍🚀</span>
+                        <span class="text-3xl sm:text-5xl drop-shadow-[0_0_10px_rgba(56,189,248,0.8)]">🚀</span>
+                    </div>
+                    <p class="bg-slate-950/90 text-sky-200 text-[11px] sm:text-xs leading-snug p-2 rounded-lg border border-sky-500/40 text-left">
+                        지구 우주환경국에서 최정예 우주 청소선과 파일럿을 긴급 투입합니다.
+                    </p>
+                </div>
+
+                <!-- 컷 4 -->
+                <div id="comicPanel3" class="hidden relative bg-gradient-to-b from-amber-950/50 to-slate-900 border-2 border-amber-400 rounded-xl overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 shadow-lg">
+                    <div class="flex justify-between items-start z-10">
+                        <span class="bg-amber-400 text-slate-950 font-orbitron text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded">#4</span>
+                        <span class="bg-amber-300 text-slate-950 font-black text-[11px] sm:text-xs px-2 py-1 rounded-xl rounded-br-none shadow">
+                            지구의 하늘은 내가 지킨다!
+                        </span>
+                    </div>
+                    <div class="my-auto flex items-center justify-center gap-2 text-3xl sm:text-4xl">
+                        <span>🧲</span>
+                        <span class="animate-bounce">✨🌍✨</span>
+                        <span>🔋</span>
+                    </div>
+                    <p class="bg-slate-950/90 text-amber-200 text-[11px] sm:text-xs leading-snug p-2 rounded-lg border border-amber-500/40 text-left">
+                        소행성을 피해 쓰레기를 모두 수거하고 깨끗한 우주 궤도를 되찾으세요!
+                    </p>
+                </div>
+            </div>
+
+            <!-- 하단 진행 표시 점 & 다음/출격 버튼 -->
+            <div class="w-full max-w-lg flex flex-col items-center gap-2.5 pb-1">
+                <div class="flex items-center gap-2">
+                    <span id="dot0" class="w-2.5 h-2.5 rounded-full bg-sky-400 transition-all"></span>
+                    <span id="dot1" class="w-2 h-2 rounded-full bg-slate-600 transition-all"></span>
+                    <span id="dot2" class="w-2 h-2 rounded-full bg-slate-600 transition-all"></span>
+                    <span id="dot3" class="w-2 h-2 rounded-full bg-slate-600 transition-all"></span>
+                </div>
+                <button id="nextStoryBtn" class="btn-game w-full sm:w-auto bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-bold text-base px-10 py-3 rounded-full cursor-pointer">
+                    다음 컷 보기 ▶ (1/4)
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. 일시정지 화면 오버레이 -->
+        <div id="pauseScreen" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+            <h2 class="text-3xl font-black text-white mb-2">일시 정지</h2>
+            <p class="text-slate-400 text-sm mb-8">잠시 숨을 고르고 다시 우주를 청소해볼까요?</p>
+            <div class="flex flex-col sm:flex-row gap-3 w-full max-w-xs">
+                <button id="resumeBtn" class="btn-game flex-1 bg-sky-500 text-white font-bold py-3 rounded-xl">
+                    계속하기 ▶
+                </button>
+                <button id="restartFromPauseBtn" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-3 rounded-xl border border-slate-600 transition">
+                    처음부터 ↻
+                </button>
+            </div>
+        </div>
+
+        <!-- 3. 게임 오버 화면 오버레이 -->
+        <div id="gameOverScreen" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20">
+            <div class="text-4xl mb-2">🛸💥</div>
+            <h2 class="text-3xl sm:text-4xl font-black text-rose-500 mb-1">임무 종료</h2>
+            <p id="gameOverDiffLabel" class="text-slate-400 text-sm mb-4">청소선이 소행성과 충돌하여 귀환합니다.</p>
+
+            <!-- 결과 리포트 카드 -->
+            <div class="w-full max-w-sm bg-slate-900 rounded-2xl p-4 sm:p-5 mb-4 neon-box space-y-2.5">
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-slate-400 text-sm">최종 점수</span>
+                    <span id="finalScore" class="font-orbitron text-2xl font-extrabold text-sky-400">0</span>
+                </div>
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-slate-400 text-sm">최고 기록</span>
+                    <span id="finalHighScore" class="font-orbitron text-lg font-bold text-amber-400">0</span>
+                </div>
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-slate-400 text-sm">수거한 우주 쓰레기</span>
+                    <span id="collectedCount" class="font-bold text-emerald-400">0 개</span>
+                </div>
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-slate-400 text-sm">최고 콤보</span>
+                    <span id="finalMaxCombo" class="font-orbitron font-bold text-amber-300">0 COMBO</span>
+                </div>
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-slate-400 text-sm">생존 시간</span>
+                    <span id="finalSurvivalTime" class="font-orbitron font-bold text-cyan-300">00:00</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-400 text-sm">도달한 최고 레벨</span>
+                    <span id="finalLevel" class="font-orbitron font-bold text-indigo-400">LV.1</span>
+                </div>
+            </div>
+
+            <!-- 죽을 때마다 뜨는 약 올리는 팁 박스 -->
+            <div class="w-full max-w-sm bg-amber-950/60 border border-amber-500/60 rounded-xl p-3.5 mb-5 text-left shadow-lg">
+                <div class="flex items-center gap-1.5 mb-1">
+                    <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[11px]">💡 팁</span>
+                </div>
+                <p id="annoyingTipText" class="text-xs sm:text-sm font-bold text-amber-100 break-keep">
+                    A를 누르면 왼쪽으로 갈 수 있어요.
+                </p>
+            </div>
+
+            <!-- 다시 시작 & 메뉴로 돌아가기 버튼 -->
+            <div class="w-full max-w-sm flex flex-col sm:flex-row gap-2.5">
+                <button id="restartBtn" class="btn-game flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-base py-3.5 px-5 rounded-full cursor-pointer">
+                    다시 시작 🔄
+                </button>
+                <button id="menuBtn" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-base py-3.5 px-5 rounded-full border border-slate-600 transition cursor-pointer">
+                    메뉴로 돌아가기 🏠
+                </button>
+            </div>
+        </div>
+
+        <!-- 4. 엔딩 스토리 만화 오버레이 (1,500점 달성 시 클리어 엔딩) -->
+        <div id="endingScreen" class="hidden absolute inset-0 bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-between p-4 sm:p-6 z-20">
+            <!-- 상단 헤더 -->
+            <div class="w-full max-w-lg flex justify-between items-center pt-1">
+                <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded bg-emerald-400 text-slate-950 font-black text-xs tracking-wider">MISSION CLEAR</span>
+                    <span class="text-xs sm:text-sm font-bold text-emerald-300">지구 궤도 정화 완료!</span>
+                </div>
+                <span class="font-orbitron text-xs sm:text-sm font-bold text-amber-300">1,500 PTS 달성!</span>
+            </div>
+
+            <!-- 2x2 4컷 엔딩 만화 그리드 -->
+            <div id="endingComicGrid" class="w-full max-w-lg flex-1 my-3 grid grid-cols-2 grid-rows-2 gap-2.5 sm:gap-3.5 min-h-0">
+                <!-- 엔딩 컷 1 -->
+                <div id="endingPanel0" class="hidden relative bg-gradient-to-b from-sky-950/70 to-slate-900 border-2 border-sky-400 rounded-xl overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 shadow-lg">
+                    <div class="flex justify-between items-start z-10">
+                        <span class="bg-sky-500 text-slate-950 font-orbitron text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded">#1</span>
+                        <span class="bg-white text-slate-950 font-bold text-[11px] sm:text-xs px-2 py-1 rounded-xl rounded-tl-none shadow">
+                            마지막 파편까지 수거 완료!
+                        </span>
+                    </div>
+                    <div class="my-auto flex items-center justify-center gap-2 text-3xl sm:text-5xl">
+                        <span>🚀</span>
+                        <span class="animate-spin text-2xl sm:text-3xl">✨</span>
+                        <span>🧲</span>
+                    </div>
+                    <p class="bg-slate-950/90 text-sky-200 text-[11px] sm:text-xs leading-snug p-2 rounded-lg border border-sky-500/40 text-left">
+                        클리너호의 눈부신 활약으로 지구 궤도를 떠돌던 쓰레기가 모두 사라졌습니다.
+                    </p>
+                </div>
+
+                <!-- 엔딩 컷 2 -->
+                <div id="endingPanel1" class="hidden relative bg-gradient-to-b from-emerald-950/70 to-slate-900 border-2 border-emerald-400 rounded-xl overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 shadow-lg">
+                    <div class="flex justify-between items-start z-10">
+                        <span class="bg-emerald-500 text-slate-950 font-orbitron text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded">#2</span>
+                        <span class="bg-emerald-100 text-emerald-950 font-extrabold text-[11px] sm:text-xs px-2 py-1 rounded-xl rounded-tr-none shadow">
+                            푸른 지구가 다시 빛나고 있어!
+                        </span>
+                    </div>
+                    <div class="my-auto flex items-center justify-center relative text-4xl sm:text-5xl">
+                        <span>🌍</span>
+                        <span class="absolute -top-2 -right-3 text-lg sm:text-xl animate-pulse">🛰️</span>
+                        <span class="absolute -bottom-1 -left-3 text-lg sm:text-xl animate-bounce">🌟</span>
+                    </div>
+                    <p class="bg-slate-950/90 text-emerald-200 text-[11px] sm:text-xs leading-snug p-2 rounded-lg border border-emerald-500/40 text-left">
+                        인공위성 통신망이 정상화되고 지구 상공에 맑고 안전한 궤도가 돌아왔습니다.
+                    </p>
+                </div>
+
+                <!-- 엔딩 컷 3 -->
+                <div id="endingPanel2" class="hidden relative bg-gradient-to-b from-amber-950/60 to-slate-900 border-2 border-amber-400 rounded-xl overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 shadow-lg">
+                    <div class="flex justify-between items-start z-10">
+                        <span class="bg-amber-400 text-slate-950 font-orbitron text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded">#3</span>
+                        <span class="bg-amber-200 text-slate-950 font-black text-[11px] sm:text-xs px-2 py-1 rounded-xl rounded-bl-none shadow">
+                            최고의 우주 영웅에게 훈장을!
+                        </span>
+                    </div>
+                    <div class="my-auto flex items-center justify-center gap-2 text-3xl sm:text-5xl">
+                        <span>👩‍🚀</span>
+                        <span class="animate-bounce">🏅</span>
+                        <span>🎉</span>
+                    </div>
+                    <p class="bg-slate-950/90 text-amber-200 text-[11px] sm:text-xs leading-snug p-2 rounded-lg border border-amber-500/40 text-left">
+                        지구 우주환경국은 지구를 구한 파일럿에게 명예 우주 환경 훈장을 수여했습니다!
+                    </p>
+                </div>
+
+                <!-- 엔딩 컷 4 (최종 성적 요약 카드) -->
+                <div id="endingPanel3" class="hidden relative bg-slate-900 border-2 border-indigo-400 rounded-xl overflow-hidden flex flex-col justify-between p-2.5 sm:p-3 shadow-lg">
+                    <div class="flex justify-between items-center z-10">
+                        <span class="bg-indigo-500 text-white font-orbitron text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded">CLEAR REPORT</span>
+                        <span class="text-amber-400 font-bold text-xs">⭐⭐⭐⭐⭐</span>
+                    </div>
+                    <div class="my-auto space-y-1.5 text-left bg-slate-950/80 p-2 rounded-lg border border-slate-800 text-[11px] sm:text-xs">
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">달성 점수</span>
+                            <span id="endingScore" class="font-orbitron font-bold text-sky-400">1,500</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">수거 쓰레기</span>
+                            <span id="endingJunkCount" class="font-bold text-emerald-400">0 개</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">클리어 시간</span>
+                            <span id="endingTime" class="font-orbitron font-bold text-cyan-300">00:00</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">최고 콤보</span>
+                            <span id="endingMaxCombo" class="font-orbitron font-bold text-amber-300">0 COMBO</span>
+                        </div>
+                    </div>
+                    <p class="text-[10px] sm:text-[11px] text-indigo-200 text-center font-bold">
+                        지구를 지켜주셔서 감사합니다! 🌍
+                    </p>
+                </div>
+            </div>
+
+            <!-- 하단 진행 표시 및 엔딩 버튼 -->
+            <div class="w-full max-w-lg flex flex-col items-center gap-2.5 pb-1">
+                <div class="flex items-center gap-2">
+                    <span id="endDot0" class="w-2.5 h-2.5 rounded-full bg-emerald-400 transition-all"></span>
+                    <span id="endDot1" class="w-2 h-2 rounded-full bg-slate-600 transition-all"></span>
+                    <span id="endDot2" class="w-2 h-2 rounded-full bg-slate-600 transition-all"></span>
+                    <span id="endDot3" class="w-2 h-2 rounded-full bg-slate-600 transition-all"></span>
+                </div>
+                <div id="endingActionGroup" class="w-full flex flex-col sm:flex-row justify-center gap-2">
+                    <button id="nextEndingBtn" class="btn-game w-full sm:w-auto bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-base px-10 py-3 rounded-full cursor-pointer">
+                        다음 장면 보기 ▶ (1/4)
+                    </button>
+                    <button id="continueEndlessBtn" class="hidden btn-game flex-1 bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-bold text-sm sm:text-base px-6 py-3 rounded-full cursor-pointer">
+                        무한 모드로 계속하기 🚀
+                    </button>
+                    <button id="replayFromEndingBtn" class="hidden flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm sm:text-base px-6 py-3 rounded-full border border-slate-600 transition cursor-pointer">
+                        메뉴로 돌아가기 🏠
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 우주 쓰레기 청소부 (Space Junk Cleaner) - 메인 게임 스크립트
+         * 교육적 목적(우주 환경 보호)과 아케이드 재미를 결합한 HTML5 Canvas 2D 게임
+         * ============================================================================
+         */
+
+        // 1. DOM 요소 참조
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('game-container');
+
+        // UI 화면 및 HUD 요소
+        const hud = document.getElementById('hud');
+        const mobileControls = document.getElementById('mobileControls');
+        const startScreen = document.getElementById('startScreen');
+        const storyScreen = document.getElementById('storyScreen');
+        const pauseScreen = document.getElementById('pauseScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const endingScreen = document.getElementById('endingScreen');
+
+        // 스토리 & 엔딩 만화 요소
+        const comicPanels = [
+            document.getElementById('comicPanel0'),
+            document.getElementById('comicPanel1'),
+            document.getElementById('comicPanel2'),
+            document.getElementById('comicPanel3')
+        ];
+        const storyDots = [
+            document.getElementById('dot0'),
+            document.getElementById('dot1'),
+            document.getElementById('dot2'),
+            document.getElementById('dot3')
+        ];
+        const nextStoryBtn = document.getElementById('nextStoryBtn');
+        const skipStoryBtn = document.getElementById('skipStoryBtn');
+
+        const endingPanels = [
+            document.getElementById('endingPanel0'),
+            document.getElementById('endingPanel1'),
+            document.getElementById('endingPanel2'),
+            document.getElementById('endingPanel3')
+        ];
+        const endingDots = [
+            document.getElementById('endDot0'),
+            document.getElementById('endDot1'),
+            document.getElementById('endDot2'),
+            document.getElementById('endDot3')
+        ];
+        const nextEndingBtn = document.getElementById('nextEndingBtn');
+        const continueEndlessBtn = document.getElementById('continueEndlessBtn');
+        const replayFromEndingBtn = document.getElementById('replayFromEndingBtn');
+
+        // HUD 텍스트 및 게이지 요소
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const goalScoreLabel = document.getElementById('goalScoreLabel');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const comboBadge = document.getElementById('comboBadge');
+        const levelDisplay = document.getElementById('levelDisplay');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const levelUpBanner = document.getElementById('levelUpBanner');
+        const levelUpText = document.getElementById('levelUpText');
+        const livesDisplay = document.getElementById('livesDisplay');
+        const magnetTimerBox = document.getElementById('magnetTimerBox');
+        const magnetBar = document.getElementById('magnetBar');
+
+        // 난이도 선택 버튼 요소
+        const diffGuideText = document.getElementById('diffGuideText');
+        const diffEasyBtn = document.getElementById('diffEasyBtn');
+        const diffNormalBtn = document.getElementById('diffNormalBtn');
+        const diffHardBtn = document.getElementById('diffHardBtn');
+        const diffButtons = [diffEasyBtn, diffNormalBtn, diffHardBtn];
+
+        // 제어 버튼 요소
+        const pauseBtn = document.getElementById('pauseBtn');
+        const resumeBtn = document.getElementById('resumeBtn');
+        const restartFromPauseBtn = document.getElementById('restartFromPauseBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const menuBtn = document.getElementById('menuBtn');
+        const boosterBtn = document.getElementById('boosterBtn');
+
+        // 2. Web Audio API 기반 자체 합성 효과음 시스템 (외부 파일 불필요)
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            playTone(freq, type, duration, vol = 0.15, slideFreq = null) {
+                if (!this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slideFreq) {
+                        osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+                    }
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            }
+            playCollect(comboCount) {
+                const baseFreq = Math.min(880, 440 + comboCount * 35);
+                this.playTone(baseFreq, 'sine', 0.14, 0.16, baseFreq * 1.35);
+            }
+            playMagnet() {
+                this.playTone(523.25, 'triangle', 0.12, 0.18);
+                setTimeout(() => this.playTone(659.25, 'triangle', 0.12, 0.18), 70);
+                setTimeout(() => this.playTone(783.99, 'triangle', 0.25, 0.2), 140);
+            }
+            playHit() {
+                this.playTone(150, 'sawtooth', 0.35, 0.25, 45);
+            }
+            playLevelUp() {
+                this.playTone(440, 'square', 0.12, 0.12);
+                setTimeout(() => this.playTone(587.33, 'square', 0.22, 0.14), 100);
+            }
+            playComicPop() {
+                this.playTone(600, 'sine', 0.08, 0.12, 820);
+            }
+            playVictoryFanfare() {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((n, idx) => {
+                    setTimeout(() => this.playTone(n, 'triangle', 0.28, 0.2), idx * 120);
+                });
+            }
+        }
+        const sfx = new SoundEffects();
+
+        // 3. 난이도 설정 프리셋 (초보 / 중수 / 고수)
+        const DIFFICULTY_CONFIGS = {
+            EASY: {
+                key: 'EASY',
+                label: '초보',
+                emoji: '🐣',
+                defaultSub: '하트 4개 · 느림',
+                defaultClass: 'btn-game bg-gradient-to-b from-emerald-500 to-teal-700 text-white font-extrabold py-3 px-2 rounded-2xl border border-emerald-300/40 flex flex-col items-center justify-center min-h-[92px] gap-1 cursor-pointer',
+                taunt: '진짜 이렇게 쉬운걸 하게?',
+                tauntSub: '한 번 더 누르면 시작 ▶',
+                lives: 4,
+                speedMult: 0.72,
+                spawnBase: 1.05,
+                spawnMin: 0.42,
+                baseAsteroidChance: 0.20,
+                maxAsteroidChance: 0.40,
+                levelGrowthRate: 0.10,
+                specialStartLevel: 5,
+                specialBaseChance: 0.15,
+                goalScore: 1500
+            },
+            NORMAL: {
+                key: 'NORMAL',
+                label: '중수',
+                emoji: '🚀',
+                defaultSub: '하트 3개 · 표준',
+                defaultClass: 'btn-game bg-gradient-to-b from-sky-500 to-indigo-700 text-white font-extrabold py-3 px-2 rounded-2xl border border-sky-300/40 flex flex-col items-center justify-center min-h-[92px] gap-1 cursor-pointer',
+                taunt: '에이 쫄?',
+                tauntSub: '한 번 더 누르면 시작 ▶',
+                lives: 3,
+                speedMult: 1.0,
+                spawnBase: 0.85,
+                spawnMin: 0.24,
+                baseAsteroidChance: 0.32,
+                maxAsteroidChance: 0.60,
+                levelGrowthRate: 0.16,
+                specialStartLevel: 3,
+                specialBaseChance: 0.25,
+                goalScore: 1500
+            },
+            HARD: {
+                key: 'HARD',
+                label: '고수',
+                emoji: '🔥',
+                defaultSub: '하트 2개 · 1000점 엔딩',
+                defaultClass: 'btn-game bg-gradient-to-b from-rose-500 to-red-800 text-white font-extrabold py-3 px-2 rounded-2xl border border-rose-300/40 flex flex-col items-center justify-center min-h-[92px] gap-1 cursor-pointer',
+                taunt: '니가? 이걸?',
+                tauntSub: '한 번 더 누르면 시작 ▶',
+                lives: 2,
+                speedMult: 2.10,          <!-- 고수 난이도 낙하 속도를 한층 더 빠르게 상향 -->
+                spawnBase: 0.32,          <!-- 스폰 주기를 단축하여 쓰레기와 소행성이 쏟아지도록 수정 -->
+                spawnMin: 0.08,           <!-- 최소 스폰 주기도 극도로 압축 -->
+                baseAsteroidChance: 0.65, <!-- 유성 비율 대폭 상향 -->
+                maxAsteroidChance: 0.92,  <!-- 최대 유성 비율 상향 -->
+                levelGrowthRate: 0.38,    <!-- 레벨 비례 속도 상승폭 증가 -->
+                specialStartLevel: 1,
+                specialBaseChance: 0.75,  <!-- 변칙 궤도 특수 유성 등장 빈도 대폭 상향 -->
+                goalScore: 1000           <!-- 고수 난이도 엔딩 목표 점수를 1,000점으로 설정 -->
+            }
+        };
+
+        // 게임 오버 시 무작위로 나오는 기분 나쁜 기초 팁 목록
+        const ANNOYING_TIPS = [
+            'A를 누르면 왼쪽으로 갈 수 있어요.',
+            'D를 누르면 오른쪽으로 갈 수 있어요.',
+            '불타는 돌덩이(☄️)는 피하는 게 우주선 건강에 좋습니다.',
+            '화면을 보고 눈을 뜬 채로 조종하면 점수가 더 잘 오릅니다.',
+            'Space 키를 누르면 부스터가 켜져서 조금 더 빨리 도망칠 수 있어요.',
+            '우주 쓰레기는 피하는 게 아니라 몸으로 받아서 줍는 거예요.',
+            '하트가 0개가 되면 게임이 끝난다는 사실, 알고 계셨나요?',
+            '손가락이 꼬였다면 키보드 대신 화면을 터치하거나 드래그해 보세요.',
+            '너무 어렵다면 시작 메뉴에서 [초보] 난이도를 선택해 보세요. 진짜 쉬워요!',
+            '소행성은 우주선보다 단단합니다. 부딪히지 마세요.'
+        ];
+        let lastTipIndex = -1;
+
+        let selectedDifficulty = DIFFICULTY_CONFIGS.NORMAL;
+        let armedDifficultyKey = null;
+
+        // 4. 게임 상태 및 플레이어/엔티티 변수
+        let currentGoalScore = 1500;
+        let gameState = 'START'; // START, STORY, PLAYING, PAUSED, ENDING, GAMEOVER
+        let storyStep = 0;
+        let endingStep = 0;
+        let endingCleared = false;
+
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem('space_junk_highscore') || '0', 10);
+        let lives = 3;
+        let combo = 0;
+        let maxCombo = 0;
+        let junkCollected = 0;
+        let level = 1;
+        let survivalTime = 0;
+
+        let spawnTimer = 0;
+        let magnetTimer = 0;
+        let shakeTimer = 0;
+
+        let canvasWidth = 600;
+        let canvasHeight = 800;
+
+        let animationId = null;
+        let lastTime = 0;
+
+        const player = {
+            x: 300,
+            y: 710,
+            width: 44,
+            height: 44,
+            speed: 380,
+            invincibleTimer: 0
+        };
+
+        let items = [];
+        let particles = [];
+        let floatingTexts = [];
+
+        const keys = {
+            ArrowLeft: false,
+            ArrowRight: false,
+            KeyA: false,
+            KeyD: false,
+            Space: false
+        };
+        let touchTargetX = null;
+
+        let stars = [];
+
+        // 5. 캔버스 리사이즈 및 배경 별 초기화
+        function resizeCanvas() {
+            const containerRect = container.getBoundingClientRect();
+            canvasWidth = containerRect.width;
+            canvasHeight = containerRect.height;
+            canvas.width = canvasWidth * window.devicePixelRatio;
+            canvas.height = canvasHeight * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+
+        function initStars() {
+            stars = [];
+            for (let i = 0; i < 55; i++) {
+                stars.push({
+                    x: Math.random() * canvasWidth,
+                    y: Math.random() * canvasHeight,
+                    size: Math.random() * 2.2 + 0.5,
+                    alpha: Math.random() * 0.7 + 0.3
+                });
+            }
+        }
+
+        // 6. 난이도 선택 2단 탭 핸들러 (도발 멘트 카드 반전 후 재클릭 시 출격)
+        function handleDifficultyClick(diffKey) {
+            sfx.init();
+            sfx.playComicPop();
+
+            if (armedDifficultyKey === diffKey) {
+                // 두 번째 클릭 시 바로 스토리 및 게임 시작
+                selectedDifficulty = DIFFICULTY_CONFIGS[diffKey];
+                armedDifficultyKey = null;
+                resetDifficultyButtons();
+                openStoryComic();
+                return;
+            }
+
+            // 첫 번째 클릭 시 해당 카드를 도발 멘트로 반전
+            armedDifficultyKey = diffKey;
+            const config = DIFFICULTY_CONFIGS[diffKey];
+
+            diffButtons.forEach(btn => {
+                const key = btn.dataset.diff;
+                const conf = DIFFICULTY_CONFIGS[key];
+                const iconSpan = btn.querySelector('.diff-icon');
+                const titleSpan = btn.querySelector('.diff-title');
+                const subSpan = btn.querySelector('.diff-sub');
+
+                if (key === diffKey) {
+                    btn.className = 'btn-game bg-amber-400 text-slate-950 font-black py-3 px-2 rounded-2xl border-2 border-white shadow-xl scale-105 flex flex-col items-center justify-center min-h-[92px] gap-0.5 cursor-pointer';
+                    iconSpan.textContent = '💬';
+                    titleSpan.textContent = conf.taunt;
+                    subSpan.textContent = '한 번 더 누르면 시작 ▶';
+                } else {
+                    btn.className = conf.defaultClass;
+                    iconSpan.textContent = conf.emoji;
+                    titleSpan.textContent = conf.label;
+                    subSpan.textContent = conf.defaultSub;
+                }
+            });
+
+            diffGuideText.textContent = `"${config.taunt}" — 한번 더 누르면 출격합니다!`;
+        }
+
+        function resetDifficultyButtons() {
+            diffButtons.forEach(btn => {
+                const key = btn.dataset.diff;
+                const conf = DIFFICULTY_CONFIGS[key];
+                btn.className = conf.defaultClass;
+                btn.querySelector('.diff-icon').textContent = conf.emoji;
+                btn.querySelector('.diff-title').textContent = conf.label;
+                btn.querySelector('.diff-sub').textContent = conf.defaultSub;
+            });
+            diffGuideText.textContent = '난이도를 선택해 임무를 시작하세요';
+        }
+
+        // 7. 오프닝 스토리 만화 컨트롤러
+        function openStoryComic() {
+            gameState = 'STORY';
+            storyStep = 0;
+            startScreen.classList.add('hidden');
+            storyScreen.classList.remove('hidden');
+            renderStoryStep();
+        }
+
+        function renderStoryStep() {
+            comicPanels.forEach((panel, idx) => {
+                if (idx === storyStep) {
+                    panel.classList.remove('hidden');
+                    panel.classList.add('comic-panel-show');
+                } else {
+                    panel.classList.add('hidden');
+                    panel.classList.remove('comic-panel-show');
+                }
+            });
+
+            storyDots.forEach((dot, idx) => {
+                if (idx === storyStep) {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400 transition-all scale-125';
+                } else {
+                    dot.className = 'w-2 h-2 rounded-full bg-slate-600 transition-all';
+                }
+            });
+
+            if (storyStep < 3) {
+                nextStoryBtn.textContent = `다음 컷 보기 ▶ (${storyStep + 1}/4)`;
+            } else {
+                nextStoryBtn.textContent = `임무 출격하기 🚀`;
+            }
+        }
+
+        function advanceStory() {
+            sfx.playComicPop();
+            storyStep++;
+            if (storyStep >= 4) {
+                startGame();
+            } else {
+                renderStoryStep();
+            }
+        }
+
+        // 8. 클리어 엔딩 만화 컨트롤러
+        function openEndingComic() {
+            gameState = 'ENDING';
+            endingStep = 0;
+            endingCleared = true;
+            sfx.playVictoryFanfare();
+
+            hud.classList.add('hidden');
+            mobileControls.classList.add('hidden');
+            endingScreen.classList.remove('hidden');
+
+            document.getElementById('endingScore').textContent = score.toLocaleString();
+            document.getElementById('endingJunkCount').textContent = `${junkCollected} 개`;
+            document.getElementById('endingTime').textContent = timeDisplay.textContent;
+            document.getElementById('endingMaxCombo').textContent = `${maxCombo} COMBO`;
+
+            renderEndingStep();
+        }
+
+        function renderEndingStep() {
+            endingPanels.forEach((panel, idx) => {
+                if (idx === endingStep) {
+                    panel.classList.remove('hidden');
+                    panel.classList.add('comic-panel-show');
+                } else {
+                    panel.classList.add('hidden');
+                    panel.classList.remove('comic-panel-show');
+                }
+            });
+
+            endingDots.forEach((dot, idx) => {
+                if (idx === endingStep) {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 transition-all scale-125';
+                } else {
+                    dot.className = 'w-2 h-2 rounded-full bg-slate-600 transition-all';
+                }
+            });
+
+            if (endingStep < 3) {
+                nextEndingBtn.classList.remove('hidden');
+                continueEndlessBtn.classList.add('hidden');
+                replayFromEndingBtn.classList.add('hidden');
+                nextEndingBtn.textContent = `다음 장면 보기 ▶ (${endingStep + 1}/4)`;
+            } else {
+                nextEndingBtn.classList.add('hidden');
+                continueEndlessBtn.classList.remove('hidden');
+                replayFromEndingBtn.classList.remove('hidden');
+            }
+        }
+
+        function advanceEnding() {
+            sfx.playComicPop();
+            endingStep++;
+            if (endingStep >= 4) {
+                endingStep = 3;
+            } else {
+                renderEndingStep();
+            }
+        }
+
+        function continueEndlessMode() {
+            endingScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            mobileControls.classList.remove('hidden');
+            gameState = 'PLAYING';
+            lastTime = performance.now();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        // 9. 게임 오버 및 일시정지 제어
+        function triggerGameOver() {
+            gameState = 'GAMEOVER';
+            hud.classList.add('hidden');
+            mobileControls.classList.add('hidden');
+
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('space_junk_highscore', highScore);
+            }
+
+            document.getElementById('finalScore').textContent = score.toLocaleString();
+            document.getElementById('finalHighScore').textContent = highScore.toLocaleString();
+            document.getElementById('collectedCount').textContent = `${junkCollected} 개`;
+            document.getElementById('finalMaxCombo').textContent = `${maxCombo} COMBO`;
+            document.getElementById('finalSurvivalTime').textContent = timeDisplay.textContent;
+            document.getElementById('finalLevel').textContent = `LV.${level}`;
+            document.getElementById('gameOverDiffLabel').textContent = `[${selectedDifficulty.label} 난이도] 청소선이 파손되었습니다.`;
+
+            // 죽을 때마다 무작위로 기분 나쁜 팁 선정
+            let tipIdx;
+            do {
+                tipIdx = Math.floor(Math.random() * ANNOYING_TIPS.length);
+            } while (tipIdx === lastTipIndex && ANNOYING_TIPS.length > 1);
+            lastTipIndex = tipIdx;
+            document.getElementById('annoyingTipText').textContent = ANNOYING_TIPS[tipIdx];
+
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function togglePause() {
+            if (gameState === 'PLAYING') {
+                gameState = 'PAUSED';
+                pauseScreen.classList.remove('hidden');
+            } else if (gameState === 'PAUSED') {
+                pauseScreen.classList.add('hidden');
+                gameState = 'PLAYING';
+                lastTime = performance.now();
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function returnToMainMenu() {
+            gameState = 'START';
+            armedDifficultyKey = null;
+            resetDifficultyButtons();
+
+            hud.classList.add('hidden');
+            mobileControls.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            storyScreen.classList.add('hidden');
+            endingScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+
+            highScoreDisplay.textContent = highScore.toLocaleString();
+        }
+
+        // 게임 초기화 및 시작
+        function startGame() {
+            sfx.init();
+            resizeCanvas();
+
+            score = 0;
+            lives = selectedDifficulty.lives;
+            currentGoalScore = selectedDifficulty.goalScore || 1500;
+            combo = 0;
+            maxCombo = 0;
+            junkCollected = 0;
+            level = 1;
+            survivalTime = 0;
+            endingCleared = false;
+            goalScoreLabel.textContent = selectedDifficulty.key === 'HARD' ? `/ 1,000` : `/ 1,500`;
+            magnetTimer = 0;
+            shakeTimer = 0;
+            spawnTimer = 0.35;
+            items = [];
+            particles = [];
+            floatingTexts = [];
+            player.x = canvasWidth / 2;
+            player.y = canvasHeight - 90;
+            player.invincibleTimer = 0;
+
+            startScreen.classList.add('hidden');
+            storyScreen.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            endingScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            mobileControls.classList.remove('hidden');
+
+            gameState = 'PLAYING';
+            lastTime = performance.now();
+            if (animationId) cancelAnimationFrame(animationId);
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        // 10. 엔티티 생성 및 업데이트 로직
+        function spawnEntity() {
+            const x = Math.random() * (canvasWidth - 50) + 25;
+            const y = -40;
+
+            // 난이도 및 레벨에 따른 소행성 비율 계산
+            const maxAst = selectedDifficulty.maxAsteroidChance;
+            const baseAst = selectedDifficulty.baseAsteroidChance;
+            const astChance = Math.min(maxAst, baseAst + (level - 1) * 0.04);
+            const rand = Math.random();
+
+            if (rand < astChance) {
+                // 소행성 또는 특수 유성 생성
+                let variant = 'NORMAL';
+                let emoji = '☄️';
+                if (level >= selectedDifficulty.specialStartLevel && Math.random() < selectedDifficulty.specialBaseChance) {
+                    variant = Math.random() < 0.5 ? 'BOUNCE' : 'ZIGZAG';
+                    emoji = variant === 'BOUNCE' ? '🔵' : '🪨';
+                }
+
+                const speedMult = selectedDifficulty.speedMult;
+                const vy = (Math.random() * 60 + 110 + level * 12) * speedMult;
+                const vx = variant === 'BOUNCE' ? (Math.random() < 0.5 ? 90 : -90) : (Math.random() - 0.5) * 35;
+
+                items.push({
+                    type: 'ASTEROID',
+                    variant: variant,
+                    x: x,
+                    y: y,
+                    vx: vx,
+                    vy: vy,
+                    radius: 19,
+                    rot: Math.random() * Math.PI,
+                    vrot: (Math.random() - 0.5) * 2.0,
+                    emoji: emoji
+                });
+            } else if (rand < astChance + 0.08) {
+                // 희귀 황금 위성 배터리 아이템
+                const speedMult = selectedDifficulty.speedMult;
+                items.push({
+                    type: 'MAGNET',
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 20,
+                    vy: (Math.random() * 40 + 90) * speedMult,
+                    radius: 17,
+                    rot: 0,
+                    vrot: (Math.random() - 0.5) * 1.5,
+                    emoji: '🔋'
+                });
+            } else {
+                // 우주 쓰레기 (인공위성 부품, 캔, 너트 등)
+                const junkEmojis = ['🛰️', '🥫', '🔩', '⚙️', '폐위성'];
+                const chosenEmoji = junkEmojis[Math.floor(Math.random() * junkEmojis.length)];
+                const speedMult = selectedDifficulty.speedMult;
+                items.push({
+                    type: 'JUNK',
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 25,
+                    vy: (Math.random() * 50 + 100 + level * 10) * speedMult,
+                    radius: 18,
+                    rot: Math.random() * Math.PI,
+                    vrot: (Math.random() - 0.5) * 2.5,
+                    emoji: chosenEmoji === '폐위성' ? '🛰️' : chosenEmoji
+                });
+            }
+        }
+
+        function spawnParticles(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 90 + 20;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: Math.random() * 3.5 + 1.5,
+                    color: color,
+                    life: Math.random() * 0.4 + 0.3,
+                    maxLife: 0.7
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color) {
+            floatingTexts.push({
+                x: x,
+                y: y,
+                text: text,
+                color: color,
+                life: 0.8
+            });
+        }
+
+        function updateHUD() {
+            scoreDisplay.textContent = score.toLocaleString();
+            highScoreDisplay.textContent = highScore.toLocaleString();
+
+            if (combo >= 2) {
+                comboBadge.textContent = `${combo} COMBO`;
+                comboBadge.classList.remove('hidden');
+            } else {
+                comboBadge.classList.add('hidden');
+            }
+
+            let heartsStr = '';
+            for (let i = 0; i < lives; i++) heartsStr += '❤️';
+            livesDisplay.textContent = heartsStr;
+        }
+
+        function update(dt) {
+            // 생존 시간 및 난이도 타이머 업데이트
+            survivalTime += dt;
+            const minutes = Math.floor(survivalTime / 60);
+            const seconds = Math.floor(survivalTime % 60);
+            timeDisplay.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+            // 실시간 레벨 계산 (생존 시간 18초마다 + 점수 250점마다 1레벨 상승)
+            const calculatedLevel = 1 + Math.floor(survivalTime / 18) + Math.floor(score / 250);
+            if (calculatedLevel > level) {
+                level = calculatedLevel;
+                sfx.playLevelUp();
+                levelUpText.textContent = `WARNING! LEVEL UP! (LV.${level})`;
+                levelUpBanner.classList.remove('hidden');
+                setTimeout(() => levelUpBanner.classList.add('hidden'), 2200);
+            }
+            levelDisplay.textContent = level;
+
+            // 자석 아이템 타이머 감소
+            if (magnetTimer > 0) {
+                magnetTimer -= dt;
+                magnetTimerBox.classList.remove('hidden');
+                magnetBar.style.width = `${Math.max(0, (magnetTimer / 5.0) * 100)}%`;
+                if (magnetTimer <= 0) {
+                    magnetTimerBox.classList.add('hidden');
+                }
+            } else {
+                magnetTimerBox.classList.add('hidden');
+            }
+
+            // 충돌 흔들림 타이머 감소
+            if (shakeTimer > 0) {
+                shakeTimer -= dt;
+            }
+
+            // 플레이어 무적 시간 감소
+            if (player.invincibleTimer > 0) {
+                player.invincibleTimer -= dt;
+            }
+
+            // 플레이어 이동 처리 (키보드 및 터치/마우스)
+            const speed = (keys.Space ? player.speed * 1.6 : player.speed) * dt;
+            if (keys.ArrowLeft || keys.KeyA) {
+                player.x -= speed;
+                touchTargetX = null;
+            }
+            if (keys.ArrowRight || keys.KeyD) {
+                player.x += speed;
+                touchTargetX = null;
+            }
+
+            // 터치/마우스 드래그 좌표 추적 이동
+            if (touchTargetX !== null) {
+                const dx = touchTargetX - player.x;
+                if (Math.abs(dx) > 2) {
+                    player.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * 1.8);
+                }
+            }
+
+            // 화면 경계 제한
+            const halfW = player.width / 2;
+            if (player.x < halfW) player.x = halfW;
+            if (player.x > canvasWidth - halfW) player.x = canvasWidth - halfW;
+
+            // 오브젝트 스폰 타이머
+            spawnTimer -= dt;
+            const currentSpawnInterval = Math.max(
+                selectedDifficulty.spawnMin,
+                selectedDifficulty.spawnBase - (level - 1) * 0.08
+            );
+            if (spawnTimer <= 0) {
+                spawnEntity();
+                spawnTimer = currentSpawnInterval;
+            }
+
+            // 오브젝트(쓰레기, 배터리, 소행성) 업데이트 및 충돌 검사
+            for (let i = items.length - 1; i >= 0; i--) {
+                const item = items[i];
+
+                // 자석 아이템 활성화 시 쓰레기 자동 흡수
+                if (magnetTimer > 0 && item.type === 'JUNK') {
+                    const dx = player.x - item.x;
+                    const dy = player.y - item.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < 280) {
+                        item.x += (dx / dist) * 320 * dt;
+                        item.y += (dy / dist) * 320 * dt;
+                    }
+                }
+
+                // 이동 및 회전 업데이트
+                item.x += item.vx * dt;
+                item.y += item.vy * dt;
+                item.rot += item.vrot * dt;
+
+                // 튕기는 변칙 유성 벽 반사 처리
+                if (item.variant === 'BOUNCE') {
+                    if (item.x < 25 || item.x > canvasWidth - 25) {
+                        item.vx *= -1;
+                    }
+                }
+
+                // 지그재그 유성 좌우 흔들림 처리
+                if (item.variant === 'ZIGZAG') {
+                    item.x += Math.sin(performance.now() * 0.008 + item.y * 0.05) * 2.2;
+                }
+
+                // 플레이어와의 충돌 감지
+                const distX = player.x - item.x;
+                const distY = player.y - item.y;
+                const distance = Math.sqrt(distX * distX + distY * distY);
+
+                if (distance < player.width / 2 + item.radius) {
+                    if (item.type === 'JUNK') {
+                        combo++;
+                        if (combo > maxCombo) maxCombo = combo;
+                        junkCollected++;
+                        const comboBonus = Math.floor(combo / 3) * 5;
+                        const gained = 10 + comboBonus;
+                        score += gained;
+
+                        sfx.playCollect(combo);
+                        spawnParticles(item.x, item.y, '#34d399', 10);
+                        spawnFloatingText(item.x, item.y - 10, `+${gained}`, '#34d399');
+                        items.splice(i, 1);
+
+                        // 목표 점수 달성 시 클리어 엔딩 발동!
+                        if (!endingCleared && score >= currentGoalScore) {
+                            updateHUD();
+                            openEndingComic();
+                            return;
+                        }
+                    } else if (item.type === 'MAGNET') {
+                        magnetTimer = 5.0;
+                        score += 25;
+                        sfx.playMagnet();
+                        spawnParticles(item.x, item.y, '#fbbf24', 16);
+                        spawnFloatingText(item.x, item.y - 12, '🧲 MAGNET +25!', '#fbbf24');
+                        items.splice(i, 1);
+
+                        if (!endingCleared && score >= currentGoalScore) {
+                            updateHUD();
+                            openEndingComic();
+                            return;
+                        }
+                    } else if (item.type === 'ASTEROID') {
+                        if (player.invincibleTimer <= 0) {
+                            lives--;
+                            combo = 0;
+                            shakeTimer = 0.35;
+                            player.invincibleTimer = 1.4;
+                            sfx.playHit();
+                            spawnParticles(player.x, player.y, '#f43f5e', 20);
+                            spawnFloatingText(player.x, player.y - 20, '충돌! -1 ❤️', '#f43f5e');
+                            items.splice(i, 1);
+
+                            if (lives <= 0) {
+                                updateHUD();
+                                triggerGameOver();
+                                return;
+                            }
+                        } else {
+                            items.splice(i, 1);
+                        }
+                    }
+                }
+
+                // 화면 밖으로 벗어난 경우 제거 (쓰레기를 놓치면 콤보 초기화)
+                if (item.y > canvasHeight + 45) {
+                    if (item.type === 'JUNK') {
+                        combo = 0;
+                    }
+                    items.splice(i, 1);
+                }
+            }
+
+            // 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // 플로팅 텍스트 업데이트
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 42 * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            updateHUD();
+        }
+
+        // 11. 캔버스 렌더링
+        function drawPlayer() {
+            ctx.save();
+            ctx.translate(player.x, player.y);
+
+            // 무적 상태 깜빡임 효과
+            if (player.invincibleTimer > 0 && Math.floor(player.invincibleTimer * 16) % 2 === 0) {
+                ctx.globalAlpha = 0.45;
+            }
+
+            // 자석 활성화 시 자기장 링 표시
+            if (magnetTimer > 0) {
+                ctx.beginPath();
+                ctx.arc(0, 0, 44 + Math.sin(performance.now() * 0.012) * 4, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+            }
+
+            // 추진기 불꽃
+            const flameLen = keys.Space ? 28 + Math.random() * 10 : 14 + Math.random() * 6;
+            const grad = ctx.createLinearGradient(0, 18, 0, 18 + flameLen);
+            grad.addColorStop(0, keys.Space ? '#38bdf8' : '#f59e0b');
+            grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(-9, 18);
+            ctx.lineTo(9, 18);
+            ctx.lineTo(0, 18 + flameLen);
+            ctx.closePath();
+            ctx.fill();
+
+            // 우주선 본체 (미래형 청소선 디자인)
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.moveTo(0, -28);
+            ctx.lineTo(20, 14);
+            ctx.lineTo(10, 20);
+            ctx.lineTo(-10, 20);
+            ctx.lineTo(-20, 14);
+            ctx.closePath();
+            ctx.fill();
+
+            // 날개 포인트
+            ctx.fillStyle = '#0ea5e9';
+            ctx.beginPath();
+            ctx.moveTo(-20, 14);
+            ctx.lineTo(-27, 22);
+            ctx.lineTo(-12, 18);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(20, 14);
+            ctx.lineTo(27, 22);
+            ctx.lineTo(12, 18);
+            ctx.closePath();
+            ctx.fill();
+
+            // 조종석 유리창
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.ellipse(0, -4, 7, 11, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function draw() {
+            ctx.save();
+
+            // 충돌 시 화면 흔들림 적용
+            if (shakeTimer > 0) {
+                const mag = shakeTimer * 18;
+                ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+            }
+
+            // 배경 우주 그라데이션
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
+            bgGrad.addColorStop(0, '#050814');
+            bgGrad.addColorStop(1, '#0b132b');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+            // 하단 지구 대기권 푸른 빛 은은하게 연출
+            const earthGlow = ctx.createRadialGradient(
+                canvasWidth / 2, canvasHeight + 180, 40,
+                canvasWidth / 2, canvasHeight + 180, 320
+            );
+            earthGlow.addColorStop(0, 'rgba(14, 165, 233, 0.25)');
+            earthGlow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+            ctx.fillStyle = earthGlow;
+            ctx.fillRect(0, canvasHeight - 160, canvasWidth, 160);
+
+            // 배경 별 그리기
+            for (const s of stars) {
+                ctx.fillStyle = `rgba(248, 250, 252, ${s.alpha})`;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 아이템 및 소행성 그리기 (구분이 확연히 되도록 렌더링 개선)
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (const item of items) {
+                ctx.save();
+                ctx.translate(item.x, item.y);
+
+                if (item.type === 'JUNK') {
+                    // 수거해야 할 우주 쓰레기: 밝고 선명한 에메랄드/청록색 후광과 둥근 테두리 베이스
+                    const junkRadial = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+                    junkRadial.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+                    junkRadial.addColorStop(0.45, 'rgba(52, 211, 153, 0.75)');
+                    junkRadial.addColorStop(1, 'rgba(5, 150, 105, 0)');
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+                    ctx.fillStyle = junkRadial;
+                    ctx.fill();
+
+                    // 밝은 초록색 외곽 테두리 링으로 "먹는 것"임을 명확히 표시
+                    ctx.strokeStyle = '#34d399';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+
+                    ctx.shadowColor = 'rgba(52, 211, 153, 0.95)';
+                    ctx.shadowBlur = 15;
+                } else if (item.type === 'MAGNET') {
+                    // 황금 배터리 아이템
+                    const magRadial = ctx.createRadialGradient(0, 0, 3, 0, 0, 28);
+                    magRadial.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+                    magRadial.addColorStop(0.45, 'rgba(251, 191, 36, 0.8)');
+                    magRadial.addColorStop(1, 'rgba(217, 119, 6, 0)');
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 28, 0, Math.PI * 2);
+                    ctx.fillStyle = magRadial;
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#fbbf24';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+
+                    ctx.shadowColor = 'rgba(251, 191, 36, 1)';
+                    ctx.shadowBlur = 18;
+                } else if (item.type === 'ASTEROID') {
+                    // 피해야 할 운석/소행성: 붉고 거칠거나 어두운 톤의 위험한 느낌 강조 (초록색/황금색 링 없음)
+                    const astRadial = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+                    astRadial.addColorStop(0, 'rgba(255, 120, 120, 0.5)');
+                    astRadial.addColorStop(0.5, item.variant === 'BOUNCE' ? 'rgba(56, 189, 248, 0.4)' : item.variant === 'ZIGZAG' ? 'rgba(217, 70, 239, 0.4)' : 'rgba(239, 68, 68, 0.5)');
+                    astRadial.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+                    ctx.fillStyle = astRadial;
+                    ctx.fill();
+
+                    ctx.shadowColor = 'rgba(239, 68, 68, 0.7)';
+                    ctx.shadowBlur = 10;
+                }
+
+                ctx.rotate(item.rot);
+                ctx.font = '32px sans-serif';
+                ctx.fillText(item.emoji, 0, 2);
+                ctx.restore();
+            }
+
+            // 플레이어 우주선 그리기
+            drawPlayer();
+
+            // 파티클 그리기
+            for (const p of particles) {
+                ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+
+            // 플로팅 점수 텍스트 그리기
+            for (const ft of floatingTexts) {
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.fillStyle = ft.color;
+                ctx.font = 'bold 15px Orbitron, Noto Sans KR, sans-serif';
+                ctx.fillText(ft.text, ft.x, ft.y);
+            }
+            ctx.globalAlpha = 1.0;
+
+            ctx.restore();
+        }
+
+        // 12. 메인 애니메이션 루프
+        function gameLoop(timestamp) {
+            if (gameState !== 'PLAYING') return;
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+            lastTime = timestamp;
+
+            update(dt);
+            if (gameState === 'PLAYING') {
+                draw();
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // 13. 이벤트 리스너 등록 (난이도 선택, 스토리/엔딩, 게임 제어, 키보드/터치)
+        diffButtons.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                handleDifficultyClick(btn.dataset.diff);
+            });
+        });
+
+        nextStoryBtn.addEventListener('click', advanceStory);
+        skipStoryBtn.addEventListener('click', startGame);
+        document.getElementById('comicGrid').addEventListener('click', advanceStory);
+
+        nextEndingBtn.addEventListener('click', advanceEnding);
+        document.getElementById('endingComicGrid').addEventListener('click', advanceEnding);
+        continueEndlessBtn.addEventListener('click', continueEndlessMode);
+        replayFromEndingBtn.addEventListener('click', returnToMainMenu);
+
+        pauseBtn.addEventListener('click', togglePause);
+        resumeBtn.addEventListener('click', togglePause);
+        restartFromPauseBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+        menuBtn.addEventListener('click', returnToMainMenu);
+
+        // 부스터 버튼 (터치 및 마우스 누르기 지원)
+        const setBoost = (active) => { keys.Space = active; };
+        boosterBtn.addEventListener('mousedown', () => setBoost(true));
+        boosterBtn.addEventListener('mouseup', () => setBoost(false));
+        boosterBtn.addEventListener('mouseleave', () => setBoost(false));
+        boosterBtn.addEventListener('touchstart', (e) => { e.preventDefault(); setBoost(true); }, { passive: false });
+        boosterBtn.addEventListener('touchend', (e) => { e.preventDefault(); setBoost(false); }, { passive: false });
+
+        // 키보드 입력 처리
+        window.addEventListener('keydown', (e) => {
+            if (gameState === 'STORY') {
+                if (e.code === 'Space' || e.code === 'Enter') {
+                    e.preventDefault();
+                    advanceStory();
+                } else if (e.code === 'Escape') {
+                    startGame();
+                }
+                return;
+            }
+
+            if (gameState === 'ENDING') {
+                if (e.code === 'Space' || e.code === 'Enter') {
+                    e.preventDefault();
+                    if (endingStep < 3) advanceEnding();
+                }
+                return;
+            }
+
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                keys.ArrowLeft = true;
+                touchTargetX = null;
+            }
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                keys.ArrowRight = true;
+                touchTargetX = null;
+            }
+            if (e.code === 'Space') {
+                if (gameState === 'PLAYING') e.preventDefault();
+                keys.Space = true;
+            }
+            if (e.code === 'Escape' || e.code === 'KeyP') {
+                if (gameState === 'PLAYING' || gameState === 'PAUSED') togglePause();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.ArrowLeft = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.ArrowRight = false;
+            if (e.code === 'Space') keys.Space = false;
+        });
+
+        // 캔버스 터치 & 마우스 드래그 이동 처리
+        function updateTouchPosition(clientX) {
+            if (gameState !== 'PLAYING') return;
+            const rect = canvas.getBoundingClientRect();
+            touchTargetX = clientX - rect.left;
+        }
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) updateTouchPosition(e.touches[0].clientX);
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) updateTouchPosition(e.touches[0].clientX);
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', () => {
+            touchTargetX = null;
+        });
+
+        let isMouseDown = false;
+        canvas.addEventListener('mousedown', (e) => {
+            isMouseDown = true;
+            updateTouchPosition(e.clientX);
+        });
+        window.addEventListener('mousemove', (e) => {
+            if (isMouseDown) updateTouchPosition(e.clientX);
+        });
+        window.addEventListener('mouseup', () => {
+            isMouseDown = false;
+            touchTargetX = null;
+        });
+
+        // 창 크기 변경 대응
+        window.addEventListener('resize', resizeCanvas);
+
+        // 초기 실행
+        window.onload = () => {
+            resizeCanvas();
+            initStars();
+            highScoreDisplay.textContent = highScore.toLocaleString();
+        };
+    </script>
+</body>
+</html>
